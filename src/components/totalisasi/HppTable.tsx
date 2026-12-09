@@ -8,11 +8,16 @@ type Props = {
     index: number,
     value: string,
   ) => void;
+  onUpdateFinishing: (
+    index: number,
+    value: string,
+  ) => void;
 };
 
 export default function HppTable({
   rows,
   onUpdateHpp,
+  onUpdateFinishing,
 }: Props) {
   const totalHpp = rows.reduce(
     (sum, row) => sum + row.qty * row.hpp,
@@ -82,7 +87,7 @@ export default function HppTable({
       ) : (
         <>
           <div className="mt-5 overflow-x-auto rounded-xl border border-[#E8E4DA]">
-            <table className="w-full min-w-[850px] border-collapse text-sm">
+            <table className="w-full min-w-[1050px] border-collapse text-sm">
 
               <thead className="bg-[#294B3A]/[0.07] text-left">
                 <tr>
@@ -100,6 +105,10 @@ export default function HppTable({
 
                   <th className="px-4 py-4 text-xs font-bold uppercase tracking-wider text-[#35473B]">
                     HPP / pcs
+                  </th>
+
+                  <th className="whitespace-nowrap px-4 py-4 text-xs font-bold uppercase tracking-wider text-[#A46F34]">
+                    HPP Finishing
                   </th>
 
                   <th className="whitespace-nowrap px-4 py-4 text-right text-xs font-bold uppercase tracking-wider text-[#35473B]">
@@ -158,6 +167,32 @@ export default function HppTable({
                         </div>
                       </td>
 
+                      <td className="px-4 py-3.5">
+                        <div className="relative w-36">
+                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#A46F34]">
+                            Rp
+                          </span>
+
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={
+                              row.finishing === null
+                                ? ""
+                                : money(row.finishing)
+                            }
+                            onChange={(e) =>
+                              onUpdateFinishing(
+                                index,
+                                e.target.value,
+                              )
+                            }
+                            className="w-full rounded-lg border border-[#E8E4DA] bg-[#FAF9F6] py-2.5 pl-9 pr-2 text-sm font-medium text-[#263B30] outline-none transition focus:border-[#C58B4A] focus:bg-white focus:ring-4 focus:ring-[#C58B4A]/10"
+                            placeholder="Opsional"
+                          />
+                        </div>
+                      </td>
+
                       <td className="whitespace-nowrap px-4 py-3.5 text-right font-bold tabular-nums text-[#294B3A]">
                         Rp {money(rowTotal)}
                       </td>
@@ -170,7 +205,7 @@ export default function HppTable({
               <tfoot className="border-t border-[#E8E4DA] bg-[#F7F5EF]">
                 <tr>
                   <td
-                    colSpan={4}
+                    colSpan={5}
                     className="px-4 py-4 text-right text-xs font-bold uppercase tracking-wider text-[#35473B]"
                   >
                     Total Keseluruhan HPP

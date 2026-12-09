@@ -7,6 +7,7 @@ type PdfRow = {
   variation: string;
   qty: number;
   hpp: number;
+  finishing: number | null;
 };
 
 type MakeTotalisasiPdfProps = {
@@ -154,6 +155,94 @@ function truncate(value: string, maxChars: number) {
 
   return `${clean.slice(0, maxChars - 3)}...`;
 }
+
+
+/**
+ * Membagi teks menjadi beberapa baris berdasarkan
+ * perkiraan lebar karakter Helvetica.
+ * Tidak menghilangkan teks.
+ */
+function wrapText(value: string, maxWidth: number, fontSize: number) {
+  const clean = pdfSafeText(value).trim();
+
+  if (!clean) return ["-"];
+
+  const words = clean.split(/\s+/);
+  const lines: string[] = [];
+  let currentLine = "";
+
+  // Perkiraan lebar teks Helvetica.
+  const measureText = (str: string) => str.length * fontSize * 0.52;
+
+  for (const word of words) {
+    // Jika satu kata terlalu panjang, pecah kata tersebut.
+    if (measureText(word) > maxWidth) {
+      if (currentLine) {
+        lines.push(currentLine);
+        currentLine = "";
+      }
+
+      let part = "";
+
+      for (const char of word) {
+        if (measureText(part + char) > maxWidth && part) {
+          lines.push(part);
+          part = char;
+        } else {
+          part += char;
+        }
+      }
+
+      currentLine = part;
+      continue;
+    }
+
+    const candidate = currentLine
+      ? `${currentLine} ${word}`
+      : word;
+
+    if (measureText(candidate) > maxWidth && currentLine) {
+      lines.push(currentLine);
+      currentLine = word;
+    } else {
+      currentLine = candidate;
+    }
+  }
+
+  if (currentLine) {
+    lines.push(currentLine);
+  }
+
+  return lines.length ? lines : ["-"];
+}
+
+/**
+ * Membuat perintah untuk teks multi-baris.
+ */
+function multilineText(
+  x: number,
+  y: number,
+  value: string,
+  maxWidth: number,
+  size = 7,
+  bold = false,
+  lineHeight = 9,
+) {
+  const lines = wrapText(value, maxWidth, size);
+
+  return lines
+    .map((value, index) =>
+      text(
+        x,
+        y - index * lineHeight,
+        value,
+        size,
+        bold,
+      ),
+    )
+    .join("\n");
+}
+
 
 /**
  * Membuat object PDF.
@@ -618,13 +707,15 @@ export function makeTotalisasiPdf({
     pageContents.push(commands.join("\n"));
   }
 
+
   /**
    * =========================
    * HALAMAN DETAIL PRODUK
    * =========================
    */
 
-  const rowsPerPage = 24;
+  const ROWS_START_Y = PAGE_HEIGHT - 82;
+  const FOOTER_SAFE_Y = MARGIN_BOTTOM + 12;
 
   if (rows.length === 0) {
     const commands: string[] = [];
@@ -650,16 +741,10 @@ export function makeTotalisasiPdf({
 
     pageContents.push(commands.join("\n"));
   } else {
-    for (
-      let start = 0;
-      start < rows.length;
-      start += rowsPerPage
-    ) {
-      const pageRows = rows.slice(
-        start,
-        start + rowsPerPage,
-      );
+    let currentIndex = 0;
+    let detailPage = 1;
 
+    while (currentIndex < rows.length) {
       const commands: string[] = [];
 
       commands.push(
@@ -676,27 +761,27 @@ export function makeTotalisasiPdf({
         text(
           MARGIN_LEFT,
           PAGE_HEIGHT - 59,
-          `Produk ${start + 1}-${start + pageRows.length} dari ${rows.length}`,
+          `Produk ${currentIndex + 1} dan seterusnya dari ${rows.length}`,
           8,
         ),
       );
 
-      const tableTop = PAGE_HEIGHT - 82;
-
       // Lebar kolom
-      const colNo = 30;
-      const colProduct = 255;
-      const colVariation = 170;
-      const colQty = 48;
-      const colHpp = 115;
-      const colTotal = 120;
+      const colNo = 26;
+      const colProduct = 220;
+      const colVariation = 125;
+      const colQty = 42;
+      const colHpp = 90;
+      const colFinishing = 105;
+      const colTotal = 110;
 
       const xNo = MARGIN_LEFT;
       const xProduct = xNo + colNo;
       const xVariation = xProduct + colProduct;
       const xQty = xVariation + colVariation;
       const xHpp = xQty + colQty;
-      const xTotal = xHpp + colHpp;
+      const xFinishing = xHpp + colHpp;
+      const xTotal = xFinishing + colFinishing;
 
       const tableWidth =
         colNo +
@@ -704,9 +789,11 @@ export function makeTotalisasiPdf({
         colVariation +
         colQty +
         colHpp +
+        colFinishing +
         colTotal;
 
       const headerHeight = 24;
+      const tableTop = ROWS_START_Y;
 
       commands.push(
         rect(
@@ -721,33 +808,66 @@ export function makeTotalisasiPdf({
       const headerY = tableTop - 16;
 
       commands.push(text(xNo + 6, headerY, "NO", 7, true));
+      commands.push(text(xProduct + 6, headerY, "PRODUK", 7, true));
+      commands.push(text(xVariation + 6, headerY, "VARIASI", 7, true));
+      commands.push(text(xQty + 6, headerY, "QTY", 7, true));
+      commands.push(text(xHpp + 6, headerY, "HPP / PCS", 7, true));
       commands.push(
-        text(xProduct + 6, headerY, "PRODUK", 7, true),
+        text(
+          xFinishing + 6,
+          headerY,
+          "HPP FINISHING",
+          7,
+          true,
+        ),
       );
-      commands.push(
-        text(xVariation + 6, headerY, "VARIASI", 7, true),
-      );
-      commands.push(
-        text(xQty + 6, headerY, "QTY", 7, true),
-      );
-      commands.push(
-        text(xHpp + 6, headerY, "HPP / PCS", 7, true),
-      );
-      commands.push(
-        text(xTotal + 6, headerY, "TOTAL HPP", 7, true),
-      );
+      commands.push(text(xTotal + 6, headerY, "TOTAL HPP", 7, true));
 
-      let y = tableTop - headerHeight - 17;
-      const rowHeight = 20;
+      let y = tableTop - headerHeight - 10;
 
-      pageRows.forEach((row, index) => {
-        const actualIndex = start + index;
+      const fontSize = 7;
+      const lineHeight = 9;
+      const paddingY = 7;
 
-        if (index % 2 === 0) {
+      while (currentIndex < rows.length) {
+        const row = rows[currentIndex];
+
+        // Teks produk dan variasi otomatis turun baris.
+        const productLines = wrapText(
+          row.product,
+          colProduct - 14,
+          fontSize,
+        );
+
+        const variationLines = wrapText(
+          row.variation || "-",
+          colVariation - 14,
+          fontSize,
+        );
+
+        const maxLines = Math.max(
+          productLines.length,
+          variationLines.length,
+          1,
+        );
+
+        const rowHeight = Math.max(
+          20,
+          maxLines * lineHeight + paddingY,
+        );
+
+        // Jika baris tidak muat, lanjut ke halaman berikutnya.
+        if (y - rowHeight < FOOTER_SAFE_Y) {
+          break;
+        }
+
+        const rowBottom = y - rowHeight;
+
+        if (currentIndex % 2 === 0) {
           commands.push(
             rect(
               MARGIN_LEFT,
-              y - 6,
+              rowBottom,
               tableWidth,
               rowHeight,
               0.97,
@@ -755,55 +875,80 @@ export function makeTotalisasiPdf({
           );
         }
 
+        // Nomor produk
         commands.push(
           text(
             xNo + 6,
-            y,
-            String(actualIndex + 1),
+            y - 11,
+            String(currentIndex + 1),
             7,
           ),
         );
 
+        // Nama produk lengkap
         commands.push(
-          text(
+          multilineText(
             xProduct + 6,
-            y,
-            truncate(row.product, 45),
-            7,
+            y - 11,
+            row.product,
+            colProduct - 14,
+            fontSize,
+            false,
+            lineHeight,
           ),
         );
 
+        // Variasi lengkap
         commands.push(
-          text(
+          multilineText(
             xVariation + 6,
-            y,
-            truncate(row.variation || "-", 29),
-            7,
+            y - 11,
+            row.variation || "-",
+            colVariation - 14,
+            fontSize,
+            false,
+            lineHeight,
           ),
         );
 
+        // QTY
         commands.push(
           text(
             xQty + 6,
-            y,
+            y - 11,
             String(row.qty),
             7,
           ),
         );
 
+        // HPP
         commands.push(
           text(
             xHpp + 6,
-            y,
+            y - 11,
             `Rp ${money(safeNumber(row.hpp))}`,
             7,
           ),
         );
 
+        // HPP FINISHING
+        commands.push(
+          text(
+            xFinishing + 6,
+            y - 11,
+            row.finishing === null ||
+              row.finishing === undefined
+              ? "-"
+              : `Rp ${money(safeNumber(row.finishing))}`,
+            7,
+          ),
+        );
+
+        // Total HPP
         commands.push(
           text(
             xTotal + 6,
-            y,
+            y - 11,
             `Rp ${money(
               safeNumber(row.qty) *
               safeNumber(row.hpp),
@@ -815,28 +960,29 @@ export function makeTotalisasiPdf({
         commands.push(
           line(
             MARGIN_LEFT,
-            y - 8,
+            rowBottom,
             MARGIN_LEFT + tableWidth,
-            y - 8,
+            rowBottom,
             0.25,
           ),
         );
 
-        y -= rowHeight;
-      });
+        y = rowBottom;
+        currentIndex++;
+      }
 
       // Footer
       commands.push(
         text(
           MARGIN_LEFT,
           MARGIN_BOTTOM - 5,
-          `Arkahf Craft - Totalisasi - Halaman detail ${Math.floor(start / rowsPerPage) + 2
-          }`,
+          `Arkahf Craft - Totalisasi - Halaman detail ${detailPage + 1}`,
           7,
         ),
       );
 
       pageContents.push(commands.join("\n"));
+      detailPage++;
     }
   }
 

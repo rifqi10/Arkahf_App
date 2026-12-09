@@ -6,6 +6,7 @@ export type Row = {
 
 export type TotalRow = Row & {
   hpp: number;
+  finishing: number | null;
 };
 
 export type StoreFile = {

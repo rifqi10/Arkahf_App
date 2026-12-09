@@ -275,6 +275,7 @@ export default function totalisasiPage({
               (row) => ({
                 ...row,
                 hpp: 0,
+                finishing: null,
               }),
             );
 
@@ -330,6 +331,34 @@ export default function totalisasiPage({
               }
               : row,
         ),
+    );
+  };
+
+  // -----------------------------------------
+  // UPDATE HPP FINISHING
+  // -----------------------------------------
+
+  const updateFinishing = (
+    index: number,
+    value: string,
+  ) => {
+    // Hapus semua karakter selain angka.
+    const cleaned = value.replace(/\D/g, "");
+
+    const number =
+      cleaned === ""
+        ? null
+        : Number(cleaned);
+
+    setRows((old) =>
+      old.map((row, i) =>
+        i === index
+          ? {
+            ...row,
+            finishing: number,
+          }
+          : row,
+      ),
     );
   };
 
@@ -524,6 +553,7 @@ export default function totalisasiPage({
         <HppTable
           rows={rows}
           onUpdateHpp={updateHpp}
+          onUpdateFinishing={updateFinishing}
         />
 
         {/* STEP 4 & 5 */}
